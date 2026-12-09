@@ -21,7 +21,10 @@ async function Status() {
     <main className="min-h-screen bg-[#0b1220] text-slate-100 p-8">
       <div className="mx-auto max-w-3xl">
         <div className="text-5xl font-bold tracking-tight text-cyan-400">xG</div>
-        <p className="mt-2 text-slate-400">Signed in as {user?.email}</p>
+        <div className="mt-2 flex items-center gap-4 text-slate-400">
+          <span>Signed in as {user?.email}</span>
+          <form action="/auth/signout" method="post"><button className="text-sm text-cyan-300 hover:text-cyan-200">Sign out</button></form>
+        </div>
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-[#1f2a44] bg-[#111a2e] p-6">
             <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Projections in database</div>

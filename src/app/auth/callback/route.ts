@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 
-/** The sign-in link in the email lands here: swap the code for a session, then go home. */
+/** Email links (account confirmation, password reset) land here: swap the code for a session, then continue. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
+  const next = url.searchParams.get("next");
   if (code) {
     const supabase = await supabaseServer();
     await supabase.auth.exchangeCodeForSession(code);
   }
-  return NextResponse.redirect(new URL("/", url.origin));
+  const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  return NextResponse.redirect(new URL(dest, url.origin));
 }
