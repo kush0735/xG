@@ -34,6 +34,15 @@ async function Results({ searchParams }: { searchParams: SP }) {
   const ll = rows.filter((g) => g.model_ll != null && g.market_ll != null);
   const mll = ll.reduce((a, g) => a + g.model_ll!, 0) / (ll.length || 1);
   const kll = ll.reduce((a, g) => a + g.market_ll!, 0) / (ll.length || 1);
+  // closing line: did the sharp market move toward the side the model liked most after the call was logged?
+  const cl = rows.filter((g) => g.cl_ph != null && g.mk_ph != null).map((g) => {
+    const m = [g.ph - (g.mk_ph ?? 0), g.pd - (g.mk_pd ?? 0), g.pa - (g.mk_pa ?? 0)];
+    const side = m.indexOf(Math.max(...m));   // where the model was furthest above the market
+    const open = [g.mk_ph!, g.mk_pd!, g.mk_pa!][side], close = [g.cl_ph!, g.cl_pd!, g.cl_pa!][side];
+    return close - open;
+  });
+  const toward = cl.filter((d) => d > 0.0025).length;
+  const avgMove = cl.reduce((a, d) => a + d, 0) / (cl.length || 1);
   const rec = (t: ReturnType<typeof tally>) => `${t.w} – ${t.l}${t.hw + t.hl + t.p ? ` · ${t.hw} hw / ${t.hl} hl / ${t.p} push` : ""}`;
 
   return (
@@ -45,11 +54,13 @@ async function Results({ searchParams }: { searchParams: SP }) {
         <Pill href={q({ lg: undefined })} on={!lg}>All leagues</Pill>
         {LEAGUES.map((l) => <Pill key={l} href={q({ lg: l })} on={lg === l}>{l}</Pill>)}
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Winner calls" value={`${ok} / ${rows.length}`} sub={`${rows.length ? Math.round((ok / rows.length) * 100) : 0}% · STRONG ${byTier("STRONG")} · LEAN ${byTier("LEAN")}`} tone="text-good" />
         <Stat label="Spread" value={`${ah.w} – ${ah.l}`} sub={rec(ah)} />
         <Stat label="Total" value={`${tot.w} – ${tot.l}`} sub={rec(tot)} />
         <Stat label="Log loss" value={ll.length ? mll.toFixed(3) : "—"} sub={ll.length ? `market ${kll.toFixed(3)} · model ${mll <= kll ? "ahead" : "behind"} by ${Math.abs(kll - mll).toFixed(3)}` : "lower is better"} tone="text-acc" />
+        <Stat label="Beat the close" value={cl.length ? `${toward} / ${cl.length}` : "—"}
+          sub={cl.length ? `market moved toward the model · avg ${avgMove >= 0 ? "+" : ""}${(avgMove * 100).toFixed(1)} pts` : "fills in as games close with odds history"} tone="text-lean" />
       </div>
       {rows.length ? (
         <Card pad="p-0" className="overflow-hidden">

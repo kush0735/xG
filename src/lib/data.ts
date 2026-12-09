@@ -9,6 +9,7 @@ export type Projection = {
   fair_ah: number | null; fair_tot: number | null;
   mk_ph: number | null; mk_pd: number | null; mk_pa: number | null; mk_lh: number | null; mk_la: number | null;
   sharp: string | null; model_src: string | null; status: string | null; hg: number | null; ag: number | null; result: string | null;
+  cl_ph?: number | null; cl_pd?: number | null; cl_pa?: number | null; score_grid?: number[][] | null;
   winner_ok: number | null; ah_result: string | null; tot_result: string | null; model_ll: number | null; market_ll: number | null;
 };
 export type Pick = {

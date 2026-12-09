@@ -14,10 +14,14 @@ function KV({ rows }: { rows: [string, React.ReactNode][] }) {
 
 async function Lab() {
   const s = await db();
-  const [{ data: runs }, graded] = await Promise.all([
+  const [{ data: runs }, graded, { data: set }] = await Promise.all([
     s.from("runs").select("*").order("started_at", { ascending: false }).limit(12),
     gradedProjections(),
+    s.from("settings").select("key,value"),
   ]);
+  const cfg = (k: string, d: number) => { const v = Number((set ?? []).find((r) => r.key === k)?.value); return Number.isFinite(v) && v !== 0 ? v : d; };
+  const P = (v: number) => `${Math.round(v * 100)}%`;
+  const wm = cfg("w_model", 0.2);
   const R = (runs ?? []) as Run[];
   const last = R[0];
   const ml = last?.messages?.["ML model"];
@@ -39,8 +43,10 @@ async function Lab() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <H2>How the model is set</H2>
-          <KV rows={[["Blend", "Model 20% · Pinnacle 80%"], ["STRONG tier", "winner ≥ 60%"], ["LEAN tier", "≥ 47% and 8% clear"], ["Spreads and totals", "half lines only"],
-            ["Value bar", "EV ≥ 3% at your books"], ["Model", "ML (gradient boosting) → Poisson goals"]]} />
+          <KV rows={[["Blend for bets", `Model ${P(wm)} · Pinnacle ${P(1 - wm)}`], ["STRONG tier", `winner ≥ ${P(cfg("strong_win", 0.6))}`],
+            ["LEAN tier", `≥ ${P(cfg("lean_win", 0.47))} and ${P(cfg("lean_gap", 0.08))} clear`], ["BET / LEAN at EV", `${P(cfg("bet_ev", 0.03))} / ${P(cfg("lean_ev", 0.02))}`],
+            ["Team totals at EV", `≥ ${P(cfg("tt_min_ev", 0.03))}`], ["Spreads and totals", "half lines only"],
+            ["Goals model", `ML (gradient boosting) → Dixon-Coles, rho ${cfg("rho", -0.08)}`]]} />
           {ml && <p className="mt-3 text-xs text-muted">Last training: {ml}</p>}
         </Card>
         <Card>

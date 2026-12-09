@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PriceChart, type OddsRow } from "@/components/PriceChart";
 import { Card, Chip, Empty, H2, Loading, Pill, Table, Tier } from "@/components/ui";
 import { db, LEAGUE_NAME, type Pick, type Projection, type Slots, type ValueBet } from "@/lib/data";
 import { etWhen, num, pct, score } from "@/lib/fmt";
@@ -29,11 +30,12 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
   const id = decodeURIComponent((await params).id);
   const sp = await searchParams;
   const s = await db();
-  const [{ data: g }, { data: ins }, { data: picks }, { data: vbs }] = await Promise.all([
+  const [{ data: g }, { data: ins }, { data: picks }, { data: vbs }, { data: odds }] = await Promise.all([
     s.from("projections").select("*").eq("game_id", id).maybeSingle(),
     s.from("insights").select("data,updated_at").eq("game_id", id).maybeSingle(),
     s.from("picks").select("*").eq("game_id", id).order("ev", { ascending: false }),
     s.from("value_bets").select("*").eq("game_id", id).eq("market", "Team total"),
+    s.from("odds").select("book,market,outcome,point,price,pulled_at").eq("game_id", id).order("pulled_at").limit(5000),
   ]);
   if (!g) notFound();
   const p = g as Projection;
@@ -86,7 +88,7 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
             </Card>
             <Card>
               <H2 sub="% · home goals down, away across">Score chances</H2>
-              <Heat lh={p.model_lh ?? 1.3} la={p.model_la ?? 1.1} home={H} away={A} />
+              <Heat grid={(g as { score_grid?: number[][] }).score_grid ?? null} lh={p.model_lh ?? 1.3} la={p.model_la ?? 1.1} home={H} away={A} />
             </Card>
           </Two>
           <Two>
@@ -151,9 +153,15 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
                   rows={((vbs ?? []) as ValueBet[]).map((b) => [b.pick, b.proj, pct(b.p), b.fair, b.book_am ? `${b.book_am} ${b.book ?? ""}` : "—",
                     b.ev != null ? `${(b.ev * 100).toFixed(1)}%` : "—", <Chip key="r" kind={b.result ?? "OPEN"}>{b.result ?? "OPEN"}</Chip>])} />
               ) : <Empty>No team totals logged for this game.</Empty>}
-              <p className="mt-3 text-xs text-dim">Price-movement chart arrives once odds history is logged.</p>
             </Card>
           </Two>
+          <Card>
+            <H2 sub="Pinnacle, no-vig win chances">Price movement</H2>
+            <PriceChart rows={(odds ?? []) as OddsRow[]} home={H} away={A} />
+            {graded && p.cl_ph != null && (
+              <p className="mt-3 text-xs text-muted">Closing market: {H} {pct(p.cl_ph)} · Draw {pct(p.cl_pd)} · {A} {pct(p.cl_pa)}</p>
+            )}
+          </Card>
           <p className="text-xs text-dim">{v("stamp")}</p>
         </>
       )}
@@ -232,12 +240,14 @@ function Form({ S, pre, team }: { S: Slots; pre: string; team: string }) {
     </div>
   );
 }
-function Heat({ lh, la, home, away }: { lh: number; la: number; home: string; away: string }) {
+function Heat({ grid, lh, la, home, away }: { grid: number[][] | null; lh: number; la: number; home: string; away: string }) {
+  // Dixon-Coles grid from the pipeline (same matrix the model prices with); plain Poisson only as a fallback
   const f = (k: number): number => (k <= 1 ? 1 : k * f(k - 1));
   const po = (l: number, k: number) => (Math.exp(-l) * l ** k) / f(k);
   const cells: { h: number; a: number; p: number }[] = [];
-  for (let h = 0; h < 6; h++) for (let a = 0; a < 6; a++) cells.push({ h, a, p: po(lh, h) * po(la, a) * 100 });
+  for (let h = 0; h < 6; h++) for (let a = 0; a < 6; a++) cells.push({ h, a, p: (grid?.[h]?.[a] ?? po(lh, h) * po(la, a)) * 100 });
   const top = [...cells].sort((x, y) => y.p - x.p).slice(0, 3).map((c) => `${c.h}–${c.a}`).join(" · ");
+  const draw = cells.filter((c) => c.h === c.a).reduce((s, c) => s + c.p, 0);
   return (
     <div>
       <div className="grid max-w-[380px] grid-cols-[22px_repeat(6,minmax(0,1fr))] gap-1">
@@ -247,11 +257,11 @@ function Heat({ lh, la, home, away }: { lh: number; la: number; home: string; aw
           <div key={`l${h}`} className="flex items-center justify-center text-[11px] text-muted">{h}</div>,
           ...cells.filter((c) => c.h === h).map((c) => {
             const al = Math.min(1, c.p / 12);
-            return <div key={`${h}-${c.a}`} title={`${home} ${c.h} – ${c.a} ${away}: ${c.p.toFixed(1)}%`} className={`flex aspect-square items-center justify-center rounded-md text-xs font-semibold tnum ${al > 0.55 ? "text-bg" : "text-ink"}`} style={{ background: `rgba(34,211,238,${(0.06 + al * 0.88).toFixed(2)})` }}>{c.p.toFixed(0)}</div>;
+            return <div key={`${h}-${c.a}`} title={`${home} ${c.h} – ${c.a} ${away}: ${c.p.toFixed(1)}%`} className={`flex aspect-square items-center justify-center rounded-md text-xs font-semibold tnum ${al > 0.55 ? "text-bg" : "text-ink"} ${c.h === c.a ? "ring-1 ring-slate-500/60" : ""}`} style={{ background: `rgba(34,211,238,${(0.06 + al * 0.88).toFixed(2)})` }}>{c.p.toFixed(0)}</div>;
           }),
         ])}
       </div>
-      <p className="mt-3 text-xs text-dim">Most likely: {top}. From projected goals {lh.toFixed(2)} – {la.toFixed(2)}.</p>
+      <p className="mt-3 text-xs text-dim">Most likely: {top}. Draws (outlined) {draw.toFixed(0)}%. {grid ? "Dixon-Coles, from" : "Poisson, from"} projected goals {lh.toFixed(2)} – {la.toFixed(2)}.</p>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { PasswordForm } from "@/components/PasswordForm";
+import { SettingsForm } from "@/components/SettingsForm";
 import { Card, H2, Loading, Page, PageHead } from "@/components/ui";
 import { db } from "@/lib/data";
 
@@ -10,7 +11,10 @@ export default function SettingsPage() {
 
 async function Settings() {
   const s = await db();
-  const { data: { user } } = await s.auth.getUser();
+  const [{ data: { user } }, { data: rows }] = await Promise.all([s.auth.getUser(), s.from("settings").select("key,value")]);
+  const get = (k: string) => (rows ?? []).find((r) => r.key === k)?.value ?? "";
+  const ready = (rows ?? []).some((r) => r.key === "leagues_on");
+  const key = get("sgo_key");
   return (
     <Page>
       <PageHead title="Settings" sub="Account and app." />
@@ -23,7 +27,7 @@ async function Settings() {
           </div>
         </Card>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         <Card>
           <H2>Account</H2>
           <div className="mb-4 text-sm"><span className="text-muted">Signed in as </span><b>{user?.email}</b>
@@ -33,12 +37,12 @@ async function Settings() {
             <button className="rounded-lg border border-line px-3.5 py-2.5 text-sm font-semibold">Sign out</button>
           </form>
         </Card>
-        <Card>
-          <H2>Model and data</H2>
-          <p className="text-sm text-muted">Leagues, your books and the weekly odds key move here next, so the pipeline reads them straight from the app instead of the Sheet.</p>
-          <Link href="/lab" className="mt-4 inline-block text-sm font-semibold text-acc">Open Model lab →</Link>
-        </Card>
       </div>
+      <h2 className="mt-2 text-lg font-semibold">Model and data</h2>
+      {ready ? (
+        <SettingsForm leagues={get("leagues_on").split(",").map((x: string) => x.trim().toUpperCase())} books={get("my_books").split(",").map((x: string) => x.trim())}
+          days={Number(get("days_ahead")) || 3} keyHint={key ? key.slice(-4) : ""} />
+      ) : <Card><p className="text-sm text-muted">These appear after the next model run copies them over from the Sheet.</p></Card>}
     </Page>
   );
 }
