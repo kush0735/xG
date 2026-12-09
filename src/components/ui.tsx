@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export function Card({ children, className = "", pad = "p-5" }: { children: ReactNode; className?: string; pad?: string }) {
-  return <section className={`min-w-0 rounded-2xl border border-line bg-panel ${pad} ${className}`}>{children}</section>;
+export function Card({ children, className = "", pad = "p-5", id }: { children: ReactNode; className?: string; pad?: string; id?: string }) {
+  return <section id={id} className={`min-w-0 rounded-2xl border border-line bg-panel ${pad} ${className}`}>{children}</section>;
 }
 export function H2({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (

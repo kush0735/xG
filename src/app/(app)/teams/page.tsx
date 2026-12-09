@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { teamHref } from "@/components/GameCard";
 import { Card, Chip, Empty, Loading, Page, PageHead, Pill, Table } from "@/components/ui";
 import { db, LEAGUE_NAME, LEAGUES } from "@/lib/data";
 
@@ -30,16 +32,16 @@ async function Teams({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap gap-2">
         {LEAGUES.map((l) => have.includes(l)
           ? <Pill key={l} href={`/teams?lg=${l}`} on={lg === l}>{l}</Pill>
-          : <span key={l} className="rounded-full border border-line px-3.5 py-1.5 text-[13px] text-dim" title="Appears once the league has games on the board">{l}</span>)}
+          : <span key={l} className="rounded-full border border-line px-3.5 py-1.5 text-[13px] text-dim" title="Fills in on the next model run">{l}</span>)}
       </div>
       {rows.length ? (
         <Card pad="p-0" className="overflow-hidden">
           <div className="border-b border-line px-4 py-3 font-semibold">{LEAGUE_NAME[lg] ?? lg}</div>
           <Table head={["Pos", "Team", "P", "W-D-L", "Goals", "GD", "Pts", "Model strength", "Table vs model"]} align={["l", "l", "r", "r", "r", "r", "r", "r", "l"]}
-            rows={rows.map((r) => [r.pos, <b key="t">{r.team}</b>, r.p, `${r.w}-${r.d}-${r.l}`, `${r.gf}-${r.ga}`, `${r.gd > 0 ? "+" : ""}${r.gd}`, <b key="p">{r.pts}</b>, r.strength_rank ?? "—", gap(r)])} />
+            rows={rows.map((r) => [r.pos, <Link key="t" href={teamHref(lg, r.team)} className="font-bold text-ink hover:text-acc">{r.team}</Link>, r.p, `${r.w}-${r.d}-${r.l}`, `${r.gf}-${r.ga}`, `${r.gd > 0 ? "+" : ""}${r.gd}`, <b key="p">{r.pts}</b>, r.strength_rank ?? "—", gap(r)])} />
         </Card>
       ) : <Empty>No tables yet. They fill in on the next model run.</Empty>}
-      <p className="text-xs text-dim">Model strength = rank by the model&apos;s rating. &quot;Model higher&quot; means the model rates the team at least 4 places above its table position.</p>
+      <p className="text-xs text-dim">Model strength = rank by the model&apos;s rating. &quot;Model higher&quot; means the model rates the team at least 4 places above its table position. Tap a team for its page.</p>
     </Page>
   );
 }

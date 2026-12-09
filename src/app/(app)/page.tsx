@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import { GameCard } from "@/components/GameCard";
 import { Empty, Loading, Page, PageHead, Pill, Stat, tierKey } from "@/components/ui";
-import { bestPicks, db, LEAGUES, openProjections } from "@/lib/data";
+import { bestPicks, db, LEAGUES, openProjections, priceMoves } from "@/lib/data";
 import { etDay } from "@/lib/fmt";
 
 type SP = Promise<{ tab?: string; lg?: string; strong?: string }>;
@@ -14,11 +15,14 @@ export default function BoardPage({ searchParams }: { searchParams: SP }) {
 async function Board({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const all = await openProjections();
-  const [best, vb] = await Promise.all([
+  const [best, moves, vb] = await Promise.all([
     bestPicks(all.map((g) => g.game_id)),
+    priceMoves(all.map((g) => g.game_id)),
     (await db()).from("value_bets").select("ev").eq("status", "OPEN").eq("market", "Team total").gte("ev", 0.03),
   ]);
-  const today = etDay(new Date());
+  await io();   // fresh clock per request
+  const nowMs = Date.now();
+  const today = etDay(new Date(nowMs));
   const todays = all.filter((g) => etDay(g.kickoff) <= today);
   const ups = all.filter((g) => etDay(g.kickoff) > today);
   const tab = sp.tab === "up" || sp.tab === "today" ? sp.tab : todays.length ? "today" : "up";
@@ -33,6 +37,7 @@ async function Board({ searchParams }: { searchParams: SP }) {
   };
   const nBest = Object.values(best).length;
   const confident = all.filter((g) => tierKey(g.tier) !== "NO CLEAR").length;
+  const moved = Object.values(moves).filter((m) => Math.abs(m.to - m.from) >= 0.03).length;
   const tabCls = (on: boolean) => `rounded-lg px-4 py-2 text-sm ${on ? "bg-acc font-bold text-bg" : "border border-line bg-panel text-slate-300"}`;
 
   return (
@@ -57,12 +62,12 @@ async function Board({ searchParams }: { searchParams: SP }) {
       </div>
       {shown.length ? (
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))]">
-          {shown.map((g) => <GameCard key={g.game_id} g={g} best={best[g.game_id]} />)}
+          {shown.map((g) => <GameCard key={g.game_id} g={g} best={best[g.game_id]} move={moves[g.game_id]} now={nowMs} />)}
         </div>
       ) : (
         <Empty>{tab === "today" ? "No games today." : "No upcoming games."}{lg || strong ? " Try clearing the filters." : ""}</Empty>
       )}
-      <p className="text-xs text-dim">Winner tiers: STRONG ≥ 60%; LEAN ≥ 47% and 8% clear of the next result; otherwise no clear winner, shown as the double chance. Spreads and totals on half lines.</p>
+      <p className="text-xs text-dim">{moved ? `${moved} game${moved > 1 ? "s" : ""} with a Pinnacle move of 3+ points since first logged. ` : ""}Winner tiers: STRONG ≥ 60%; LEAN ≥ 47% and 8% clear of the next result; otherwise no clear winner, shown as the double chance. Spreads and totals on half lines.</p>
     </Page>
   );
 }

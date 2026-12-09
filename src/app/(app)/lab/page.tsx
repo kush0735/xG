@@ -36,6 +36,13 @@ async function Lab() {
     return { lo: i * 10, n: b.length, pred: b.reduce((a, x) => a + x.p, 0) / (b.length || 1), act: b.reduce((a, x) => a + x.hit, 0) / (b.length || 1) };
   }).filter((b) => b.n > 0);
   const enough = graded.length >= 50;
+  // draws: the outcome Dixon-Coles mainly reshapes
+  const dr = graded.filter((g) => g.result);
+  const drawPred = dr.reduce((a, g) => a + g.pd, 0) / (dr.length || 1);
+  const drawAct = dr.filter((g) => g.result === "D").length / (dr.length || 1);
+  const mkDraw = dr.filter((g) => g.mk_pd != null);
+  const drawMk = mkDraw.reduce((a, g) => a + (g.mk_pd ?? 0), 0) / (mkDraw.length || 1);
+  const drawBands = [[0, 0.24, "under 24%"], [0.24, 0.28, "24–28%"], [0.28, 1, "28% and up"]] as const;
 
   return (
     <Page>
@@ -66,6 +73,23 @@ async function Lab() {
                 <span key="a" className={Math.abs(b.act - b.pred) > 0.15 && enough ? "text-away" : ""}>{Math.round(b.act * 100)}%</span>])} />
           ) : <Empty>No graded games yet.</Empty>}
         </Card>
+        <Card>
+          <H2 sub="Dixon-Coles mainly moves draw chances">Draw calibration</H2>
+          {dr.length ? (
+            <>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div><div className="text-[11px] uppercase tracking-wider text-muted">Model said</div><div className="text-2xl font-bold tnum">{Math.round(drawPred * 100)}%</div></div>
+                <div><div className="text-[11px] uppercase tracking-wider text-muted">Market said</div><div className="text-2xl font-bold tnum">{mkDraw.length ? `${Math.round(drawMk * 100)}%` : "—"}</div></div>
+                <div><div className="text-[11px] uppercase tracking-wider text-muted">Happened</div><div className="text-2xl font-bold text-acc tnum">{Math.round(drawAct * 100)}%</div></div>
+              </div>
+              <Table head={["Model draw chance", "Games", "Avg predicted", "Draws"]} align={["l", "r", "r", "r"]}
+                rows={drawBands.map(([lo, hi, l]) => { const b = dr.filter((g) => g.pd >= lo && g.pd < hi); return [l, b.length, b.length ? `${Math.round((b.reduce((a, g) => a + g.pd, 0) / b.length) * 100)}%` : "—", b.length ? `${Math.round((b.filter((g) => g.result === "D").length / b.length) * 100)}%` : "—"]; })} />
+              <p className="mt-2 text-xs text-muted">{dr.length < 50 ? `${dr.length} games so far: too few to judge. Worth a look at 50+.` : Math.abs(drawPred - drawAct) > 0.04 ? `The model is ${drawPred > drawAct ? "over" : "under"}rating draws by ${Math.round(Math.abs(drawPred - drawAct) * 100)} points: rho may need tuning.` : "Draws look well calibrated."}</p>
+            </>
+          ) : <Empty>No graded games yet.</Empty>}
+        </Card>
+      </div>
+      <div className="grid gap-4">
         <Card>
           <H2>Recent runs</H2>
           <Table head={["Started", "Status", "Games", "Took", "How"]} align={["l", "l", "r", "r", "l"]}

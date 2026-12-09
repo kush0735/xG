@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { teamHref } from "@/components/GameCard";
 import { PriceChart, type OddsRow } from "@/components/PriceChart";
-import { Card, Chip, Empty, H2, Loading, Pill, Table, Tier } from "@/components/ui";
+import { Card, Chip, Empty, H2, Loading, MobileRow, Pill, Table, Tier } from "@/components/ui";
 import { db, LEAGUE_NAME, type Pick, type Projection, type Slots, type ValueBet } from "@/lib/data";
 import { etWhen, num, ordinal, pct, score } from "@/lib/fmt";
 
@@ -57,16 +58,16 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
         <div className="text-center text-xs tracking-[.1em] text-muted">{(LEAGUE_NAME[p.lg] ?? p.lg).toUpperCase()} · {etWhen(p.kickoff).toUpperCase()} ET</div>
         <div className="my-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
           <div className="text-right">
-            <div className="text-xl font-bold sm:text-3xl">{H}</div>
-            <div className="mt-0.5 hidden text-xs text-muted sm:block">{v("gl.0.h")}{v("gl.2.h") && ` · ${v("gl.2.h").split(" · ")[0]}`}</div>
+            <Link href={teamHref(p.lg, H)} className="text-xl font-bold hover:text-acc sm:text-3xl">{H}</Link>
+            <div className="mt-0.5 text-[11px] text-muted sm:text-xs"><span className="sm:hidden">{v("gl.0.h").split(" · ")[0]}</span><span className="hidden sm:inline">{v("gl.0.h")}</span>{v("gl.2.h") && <span className="block tracking-wider sm:inline sm:tracking-normal"><span className="hidden sm:inline"> · </span>{v("gl.2.h").split(" · ")[0]}</span>}</div>
           </div>
           <div className="px-1 text-center sm:px-3">
             <div className="text-3xl font-bold text-acc tnum sm:text-[40px]">{graded ? `${p.hg} – ${p.ag}` : score(p.score)}</div>
             <div className="text-xs text-muted">{graded ? `projected ${score(p.score)}` : `xG ${num(p.model_lh)} – ${num(p.model_la)}`}</div>
           </div>
           <div>
-            <div className="text-xl font-bold sm:text-3xl">{A}</div>
-            <div className="mt-0.5 hidden text-xs text-muted sm:block">{v("gl.0.a")}{v("gl.2.a") && ` · ${v("gl.2.a").split(" · ")[0]}`}</div>
+            <Link href={teamHref(p.lg, A)} className="text-xl font-bold hover:text-acc sm:text-3xl">{A}</Link>
+            <div className="mt-0.5 text-[11px] text-muted sm:text-xs"><span className="sm:hidden">{v("gl.0.a").split(" · ")[0]}</span><span className="hidden sm:inline">{v("gl.0.a")}</span>{v("gl.2.a") && <span className="block tracking-wider sm:inline sm:tracking-normal"><span className="hidden sm:inline"> · </span>{v("gl.2.a").split(" · ")[0]}</span>}</div>
           </div>
         </div>
         <ProbBar p={p} />
@@ -79,6 +80,13 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
         </div>
       </section>
 
+      {has && (
+        <nav aria-label="Sections" className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 overflow-x-auto border-b border-line bg-bg/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8">
+          {[["glance", "At a glance"], ["scores", "Scores"], ["matchup", "Matchup"], ["skills", "Skills"], ["form", "Form"], ["splits", "Splits"], ["h2h", "Head to head"], ["price", "Price"]].map(([id, l]) => (
+            <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-full border border-line px-3 py-1 text-[13px] text-muted hover:border-acc hover:text-ink">{l}</a>
+          ))}
+        </nav>
+      )}
       {!has ? (
         <Card>
           <Empty>{graded ? "Match insights are kept for upcoming games only. This one is graded." : "Match insights fill in on the next model run."}</Empty>
@@ -99,18 +107,18 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
       ) : (
         <>
           <Two>
-            <Card>
+            <Card className="scroll-mt-28" id="glance">
               <H2>At a glance</H2>
               <Mid head={[H, A]} rows={GLANCE.map((label, i) => [<span key="h" className={t(`gl.${i}.h`)}>{v(`gl.${i}.h`)}</span>, label, <span key="a" className={t(`gl.${i}.a`)}>{v(`gl.${i}.a`)}</span>])} />
             </Card>
-            <Card>
+            <Card className="scroll-mt-28" id="scores">
               <H2 sub="% · home goals down, away across">Score chances</H2>
               <Heat grid={(g as { score_grid?: number[][] }).score_grid ?? null} lh={p.model_lh ?? 1.3} la={p.model_la ?? 1.1} home={H} away={A} />
             </Card>
           </Two>
           <Two>
             {(["h", "a"] as const).map((side) => (
-              <Card key={side}>
+              <Card key={side} className="scroll-mt-28" id={side === "h" ? "matchup" : undefined}>
                 <H2>Matchup · {v(`mu.${side}.att`)} vs {v(`mu.${side}.def`)}</H2>
                 <Mid head={[v(`mu.${side}.att`), v(`mu.${side}.def`)]} rows={MATCHUP.map((label, j) => [
                   <span key="a" className="font-semibold">{v(`mu.${side}.${j}.av`)} <span className={`text-xs ${t(`mu.${side}.${j}.ar`)}`}>({v(`mu.${side}.${j}.ar`)})</span></span>,
@@ -121,7 +129,7 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
               </Card>
             ))}
           </Two>
-          <Card>
+          <Card className="scroll-mt-28" id="skills">
             <H2 sub="league percentile, 100 = best">Skills</H2>
             <div className="grid grid-cols-2 gap-x-3 text-[11px] uppercase tracking-wider text-dim sm:grid-cols-[minmax(0,1fr)_minmax(90px,170px)_minmax(0,1fr)]"><div className="sm:text-right">{H}</div><div className="hidden sm:block" /><div className="text-right sm:text-left">{A}</div></div>
             {SKILLS.map((label, i) => (
@@ -133,7 +141,7 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
             ))}
           </Card>
           <Two>
-            <Card>
+            <Card className="scroll-mt-28" id="form">
               <H2>Recent form</H2>
               <div className="mb-3 flex gap-1.5">
                 <Pill href="?form=overall" on={formMode === "overall"}>Last 5 overall</Pill>
@@ -144,7 +152,7 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
                 <Form S={S} pre={formMode === "venue" ? "rg.a.aw" : "rg.a.o"} team={A} />
               </div>
             </Card>
-            <Card>
+            <Card className="scroll-mt-28" id="splits">
               <H2>Home / away splits</H2>
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-[13px]">
@@ -173,17 +181,19 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
             </Card>
           </Two>
           <Two>
-            <Card>
+            <Card className="scroll-mt-28" id="h2h">
               <H2>Head to head</H2>
               {v("h2.0.d") ? (
                 <>
-                  <Table head={["Date", "Home", "Score", "Away", "Winner"]} align={["l", "l", "c", "l", "l"]}
+                  <Table cards={[0, 1, 2, 3, 4, 5].filter((i) => v(`h2.${i}.d`)).map((i) => (
+                    <MobileRow key={i} title={<>{v(`h2.${i}.hm`)} <span className="text-acc tnum">{score(v(`h2.${i}.sc`))}</span> {v(`h2.${i}.aw`)}</>} lines={[v(`h2.${i}.d`)]} />
+                  ))} head={["Date", "Home", "Score", "Away", "Winner"]} align={["l", "l", "c", "l", "l"]}
                     rows={[0, 1, 2, 3, 4, 5].filter((i) => v(`h2.${i}.d`)).map((i) => [v(`h2.${i}.d`), v(`h2.${i}.hm`), score(v(`h2.${i}.sc`)), v(`h2.${i}.aw`), v(`h2.${i}.w`)])} />
                   <p className="mt-2.5 text-xs text-muted">{v("h2.sum")}</p>
                 </>
               ) : <Empty>No recent meetings.</Empty>}
             </Card>
-            <Card>
+            <Card className="scroll-mt-28" id="price">
               <H2 sub="Pinnacle, no-vig win chances">Price movement</H2>
               <PriceChart rows={(odds ?? []) as OddsRow[]} home={H} away={A} />
               {graded && p.cl_ph != null && <p className="mt-3 text-xs text-muted">Closing market: {H} {pct(p.cl_ph)} · Draw {pct(p.cl_pd)} · {A} {pct(p.cl_pa)}</p>}

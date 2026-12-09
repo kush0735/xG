@@ -58,3 +58,30 @@ export async function lastRun() {
   const { data } = await s.from("runs").select("*").order("started_at", { ascending: false }).limit(1).maybeSingle();
   return data as Run | null;
 }
+
+export type Move = { outcome: "home" | "draw" | "away"; from: number; to: number };
+/** Biggest Pinnacle 1X2 move (no-vig) per game since its first logged price. */
+export async function priceMoves(gameIds: string[]) {
+  const out: Record<string, Move> = {};
+  if (!gameIds.length) return out;
+  const s = await db();
+  const { data } = await s.from("odds").select("game_id,outcome,price,pulled_at").in("game_id", gameIds).eq("book", "pinnacle").eq("market", "h2h").order("pulled_at").limit(20000);
+  const by: Record<string, { outcome: string; price: number; pulled_at: string }[]> = {};
+  for (const r of data ?? []) (by[r.game_id] ??= []).push(r);
+  for (const [g, rows] of Object.entries(by)) {
+    const snaps: Record<string, number>[] = [];
+    const cur: Record<string, number> = {};
+    for (const t of [...new Set(rows.map((r) => r.pulled_at))]) {
+      for (const r of rows.filter((x) => x.pulled_at === t)) cur[r.outcome] = Number(r.price);
+      if (cur.home && cur.draw && cur.away) {
+        const s2 = 1 / cur.home + 1 / cur.draw + 1 / cur.away;
+        snaps.push({ home: 1 / cur.home / s2, draw: 1 / cur.draw / s2, away: 1 / cur.away / s2 });
+      }
+    }
+    if (snaps.length < 2) continue;
+    const a = snaps[0], b = snaps[snaps.length - 1];
+    const k = (["home", "draw", "away"] as const).reduce((m, o) => (Math.abs(b[o] - a[o]) > Math.abs(b[m] - a[m]) ? o : m), "home" as Move["outcome"]);
+    out[g] = { outcome: k, from: a[k], to: b[k] };
+  }
+  return out;
+}

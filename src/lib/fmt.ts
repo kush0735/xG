@@ -28,3 +28,12 @@ export function ordinal(v: string | number | null | undefined) {
   const t = n % 100, o = n % 10;
   return `${n}${t >= 11 && t <= 13 ? "th" : o === 1 ? "st" : o === 2 ? "nd" : o === 3 ? "rd" : "th"}`;
 }
+
+/** "in 2h 15m", "in 3d", "kicked off" relative to now. */
+export function until(kickoff: string, now: number) {
+  const m = Math.round((new Date(kickoff).getTime() - now) / 60000);
+  if (m <= 0) return m > -130 ? "live now" : "kicked off";
+  if (m < 60) return `in ${m}m`;
+  if (m < 24 * 60) return `in ${Math.floor(m / 60)}h ${m % 60 ? `${m % 60}m` : ""}`.trim();
+  return `in ${Math.round(m / 1440)}d`;
+}
