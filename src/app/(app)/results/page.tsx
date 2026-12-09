@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { matchHref } from "@/components/GameCard";
+import { Card, Chip, Empty, Loading, Page, PageHead, Pill, Stat, Table, Tier, tierKey } from "@/components/ui";
+import { gradedProjections, LEAGUES } from "@/lib/data";
+import { etDate } from "@/lib/fmt";
+
+type SP = Promise<{ range?: string; lg?: string }>;
+const RANGES = [["7", "Last 7 days"], ["30", "30 days"], ["all", "Season"]] as const;
+
+export default function ResultsPage({ searchParams }: { searchParams: SP }) {
+  return <Suspense fallback={<Loading />}><Results searchParams={searchParams} /></Suspense>;
+}
+
+function tally(xs: (string | null)[]) {
+  const c = (k: string) => xs.filter((x) => x === k).length;
+  return { w: c("WIN"), l: c("LOSS"), hw: c("HALF WIN"), hl: c("HALF LOSS"), p: c("PUSH") };
+}
+
+async function Results({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const range = sp.range === "30" || sp.range === "all" ? sp.range : "7";
+  const lg = LEAGUES.includes(sp.lg as never) ? sp.lg : undefined;
+  const all = await gradedProjections();
+  const cutoff = range === "all" ? 0 : Date.now() - Number(range) * 86400000;
+  const rows = all.filter((g) => new Date(g.kickoff).getTime() >= cutoff && (!lg || g.lg === lg));
+  const q = (p: Record<string, string | undefined>) => {
+    const s = new URLSearchParams(Object.entries({ range, lg, ...p }).filter(([, v]) => v) as [string, string][]).toString();
+    return `/results${s ? `?${s}` : ""}`;
+  };
+  const ok = rows.filter((g) => g.winner_ok === 1).length;
+  const byTier = (t: string) => { const r = rows.filter((g) => tierKey(g.tier) === t); return `${r.filter((g) => g.winner_ok === 1).length}/${r.length}`; };
+  const ah = tally(rows.map((g) => g.ah_result)), tot = tally(rows.map((g) => g.tot_result));
+  const ll = rows.filter((g) => g.model_ll != null && g.market_ll != null);
+  const mll = ll.reduce((a, g) => a + g.model_ll!, 0) / (ll.length || 1);
+  const kll = ll.reduce((a, g) => a + g.market_ll!, 0) / (ll.length || 1);
+  const rec = (t: ReturnType<typeof tally>) => `${t.w} – ${t.l}${t.hw + t.hl + t.p ? ` · ${t.hw} hw / ${t.hl} hl / ${t.p} push` : ""}`;
+
+  return (
+    <Page>
+      <PageHead title="Results" sub="How the Python model's calls have graded." />
+      <div className="flex flex-wrap items-center gap-2">
+        {RANGES.map(([k, l]) => <Pill key={k} href={q({ range: k })} on={range === k}>{l}</Pill>)}
+        <span className="w-3" />
+        <Pill href={q({ lg: undefined })} on={!lg}>All leagues</Pill>
+        {LEAGUES.map((l) => <Pill key={l} href={q({ lg: l })} on={lg === l}>{l}</Pill>)}
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Winner calls" value={`${ok} / ${rows.length}`} sub={`${rows.length ? Math.round((ok / rows.length) * 100) : 0}% · STRONG ${byTier("STRONG")} · LEAN ${byTier("LEAN")}`} tone="text-good" />
+        <Stat label="Spread" value={`${ah.w} – ${ah.l}`} sub={rec(ah)} />
+        <Stat label="Total" value={`${tot.w} – ${tot.l}`} sub={rec(tot)} />
+        <Stat label="Log loss" value={ll.length ? mll.toFixed(3) : "—"} sub={ll.length ? `market ${kll.toFixed(3)} · model ${mll <= kll ? "ahead" : "behind"} by ${Math.abs(kll - mll).toFixed(3)}` : "lower is better"} tone="text-acc" />
+      </div>
+      {rows.length ? (
+        <Card pad="p-0" className="overflow-hidden">
+          <Table head={["Date", "Lg", "Final", "Tier", "Winner", "Spread", "", "Total", "", "Log loss model / mkt"]}
+            rows={rows.map((g) => [etDate(g.kickoff), g.lg,
+              <Link key="f" href={matchHref(g.game_id)} className="font-semibold text-ink hover:text-acc">{g.home} {g.hg} – {g.ag} {g.away}</Link>,
+              <Tier key="t" t={g.tier} />,
+              <span key="w" className={g.winner_ok ? "text-good" : "text-bad"}>{(g.winner_short === "No clear winner" ? g.winner_call.replace("No clear winner · ", "").replace(/ \d+%$/, "") : g.winner_short) ?? ""} {g.winner_ok ? "✓" : "✗"}</span>,
+              g.ah_call ?? "—", g.ah_result ? <Chip key="a">{g.ah_result}</Chip> : "", g.tot_call ?? "—", g.tot_result ? <Chip key="o">{g.tot_result}</Chip> : "",
+              g.model_ll != null ? `${g.model_ll.toFixed(3)} / ${g.market_ll?.toFixed(3) ?? "—"}` : "—"])} />
+        </Card>
+      ) : <Empty>No graded games in this range.</Empty>}
+      <p className="text-xs text-dim">Python model only. Games logged before the half-line switch show quarter lines. Log loss: lower is better.</p>
+    </Page>
+  );
+}
