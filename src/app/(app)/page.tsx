@@ -6,7 +6,8 @@ import { Empty, Loading, Page, PageHead, Pill, Stat, tierKey } from "@/component
 import { bestPicks, db, LEAGUES, openProjections, priceMoves } from "@/lib/data";
 import { etDay } from "@/lib/fmt";
 
-type SP = Promise<{ tab?: string; lg?: string; strong?: string }>;
+type SP = Promise<{ tab?: string; lg?: string; strong?: string; sort?: string }>;
+const SORTS = [["kickoff", "Kickoff"], ["confidence", "Confidence"], ["move", "Price move"]] as const;
 
 export default function BoardPage({ searchParams }: { searchParams: SP }) {
   return <Suspense fallback={<Loading />}><Board searchParams={searchParams} /></Suspense>;
@@ -28,10 +29,14 @@ async function Board({ searchParams }: { searchParams: SP }) {
   const tab = sp.tab === "up" || sp.tab === "today" ? sp.tab : todays.length ? "today" : "up";
   const lg = LEAGUES.includes(sp.lg as never) ? sp.lg : undefined;
   const strong = sp.strong === "1";
-  const shown = (tab === "today" ? todays : ups).filter((g) => (!lg || g.lg === lg) && (!strong || tierKey(g.tier) !== "NO CLEAR"));
+  const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort! : "kickoff";
+  const top = (g: (typeof all)[number]) => Math.max(g.ph, g.pd, g.pa);
+  const mv = (id: string) => (moves[id] ? Math.abs(moves[id].to - moves[id].from) : 0);
+  const shown = (tab === "today" ? todays : ups).filter((g) => (!lg || g.lg === lg) && (!strong || tierKey(g.tier) !== "NO CLEAR"))
+    .sort((a, b) => sort === "confidence" ? top(b) - top(a) : sort === "move" ? mv(b.game_id) - mv(a.game_id) || a.kickoff.localeCompare(b.kickoff) : a.kickoff.localeCompare(b.kickoff));
 
   const q = (p: Record<string, string | undefined>) => {
-    const m = { tab, lg, strong: strong ? "1" : undefined, ...p };
+    const m = { tab, lg, strong: strong ? "1" : undefined, sort: sort === "kickoff" ? undefined : sort, ...p };
     const s = new URLSearchParams(Object.entries(m).filter(([, v]) => v) as [string, string][]).toString();
     return s ? `/?${s}` : "/";
   };
@@ -59,6 +64,10 @@ async function Board({ searchParams }: { searchParams: SP }) {
         <Pill href={q({ lg: undefined })} on={!lg}>All leagues</Pill>
         {LEAGUES.map((l) => <Pill key={l} href={q({ lg: l })} on={lg === l}>{l}</Pill>)}
         <span className="ml-auto"><Pill href={q({ strong: strong ? undefined : "1" })} on={strong}>STRONG + LEAN only{strong ? " ✓" : ""}</Pill></span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>Sort by</span>
+        {SORTS.map(([k, l]) => <Pill key={k} href={q({ sort: k === "kickoff" ? undefined : k })} on={sort === k}>{l}</Pill>)}
       </div>
       {shown.length ? (
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))]">

@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "xG", description: "Soccer model" };
-export const viewport: Viewport = { themeColor: "#0b1220" };
+export const metadata: Metadata = {
+  title: "xG", description: "Soccer model",
+  appleWebApp: { capable: true, title: "xG", statusBarStyle: "black" },
+};
+export const viewport: Viewport = { themeColor: "#0b1220", viewportFit: "cover" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

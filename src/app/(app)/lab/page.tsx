@@ -24,6 +24,9 @@ async function Lab() {
   const wm = cfg("w_model", 0.2);
   const R = (runs ?? []) as Run[];
   const last = R[0];
+  const rhoSet = String((set ?? []).find((r) => r.key === "rho")?.value ?? "");
+  const rhoFit = /rho ([+-]?[0-9.]+)/.exec(String(R[0]?.messages?.["Draw tuning"] ?? ""))?.[1];
+  const rhoText = rhoSet.toLowerCase() === "auto" ? `auto (${rhoFit ?? "fitted at the next retrain"})` : rhoSet || "-0.08";
   const ml = last?.messages?.["ML model"];
   // calibration: predicted probability of every outcome vs how often it happened
   const pts: { p: number; hit: number }[] = [];
@@ -53,7 +56,8 @@ async function Lab() {
           <KV rows={[["Blend for bets", `Model ${P(wm)} · Pinnacle ${P(1 - wm)}`], ["STRONG tier", `winner ≥ ${P(cfg("strong_win", 0.6))}`],
             ["LEAN tier", `≥ ${P(cfg("lean_win", 0.47))} and ${P(cfg("lean_gap", 0.08))} clear`], ["BET / LEAN at EV", `${P(cfg("bet_ev", 0.03))} / ${P(cfg("lean_ev", 0.02))}`],
             ["Team totals at EV", `≥ ${P(cfg("tt_min_ev", 0.03))}`], ["Spreads and totals", "half lines only"],
-            ["Goals model", `ML (gradient boosting) → Dixon-Coles, rho ${cfg("rho", -0.08)}`]]} />
+            ["Goals model", `ML (gradient boosting) → Dixon-Coles, rho ${rhoText}`]]} />
+          {last?.messages?.["Draw tuning"] && <p className="mt-3 text-xs text-muted">Draw tuning: {last.messages["Draw tuning"]}</p>}
           {ml && <p className="mt-3 text-xs text-muted">Last training: {ml}</p>}
         </Card>
         <Card>
