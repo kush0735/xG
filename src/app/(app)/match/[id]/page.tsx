@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { PriceChart, type OddsRow } from "@/components/PriceChart";
 import { Card, Chip, Empty, H2, Loading, Pill, Table, Tier } from "@/components/ui";
 import { db, LEAGUE_NAME, type Pick, type Projection, type Slots, type ValueBet } from "@/lib/data";
-import { etWhen, num, pct, score } from "@/lib/fmt";
+import { etWhen, num, ordinal, pct, score } from "@/lib/fmt";
 
 type P = Promise<{ id: string }>;
 type SP = Promise<{ form?: string }>;
@@ -79,7 +79,24 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
         </div>
       </section>
 
-      {!has ? <Empty>Match insights fill in on the next model run.</Empty> : (
+      {!has ? (
+        <Card>
+          <Empty>{graded ? "Match insights are kept for upcoming games only. This one is graded." : "Match insights fill in on the next model run."}</Empty>
+          {graded && (
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div><H2 sub="Pinnacle, no-vig win chances">Price movement</H2><PriceChart rows={(odds ?? []) as OddsRow[]} home={H} away={A} /></div>
+              <div><H2>Model vs market</H2>
+                <Table head={["", H, "Draw", A]} align={["l", "r", "r", "r"]} rows={[
+                  ["Model", pct(p.ph), pct(p.pd), pct(p.pa)],
+                  ["Market at call", pct(p.mk_ph), pct(p.mk_pd), pct(p.mk_pa)],
+                  ["Closing market", pct(p.cl_ph), pct(p.cl_pd), pct(p.cl_pa)],
+                ]} />
+                {p.model_ll != null && <p className="mt-2.5 text-xs text-muted">Log loss: model {p.model_ll.toFixed(3)} · market {p.market_ll?.toFixed(3)} (lower is better)</p>}
+              </div>
+            </div>
+          )}
+        </Card>
+      ) : (
         <>
           <Two>
             <Card>
@@ -106,12 +123,12 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
           </Two>
           <Card>
             <H2 sub="league percentile, 100 = best">Skills</H2>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(90px,170px)_minmax(0,1fr)] gap-x-3 text-[11px] uppercase tracking-wider text-dim"><div className="text-right">{H}</div><div /><div>{A}</div></div>
+            <div className="grid grid-cols-2 gap-x-3 text-[11px] uppercase tracking-wider text-dim sm:grid-cols-[minmax(0,1fr)_minmax(90px,170px)_minmax(0,1fr)]"><div className="sm:text-right">{H}</div><div className="hidden sm:block" /><div className="text-right sm:text-left">{A}</div></div>
             {SKILLS.map((label, i) => (
-              <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(90px,170px)_minmax(0,1fr)] items-center gap-x-3 py-1.5">
-                <SkillBar pct={v(`sk.${i}.hp`)} text={v(`sk.${i}.hm`)} right />
-                <div className="text-center text-xs text-muted">{label}</div>
-                <SkillBar pct={v(`sk.${i}.ap`)} text={v(`sk.${i}.am`)} />
+              <div key={i} className="grid grid-cols-2 items-center gap-x-3 gap-y-1 border-b border-row py-2 last:border-0 sm:grid-cols-[minmax(0,1fr)_minmax(90px,170px)_minmax(0,1fr)] sm:border-0 sm:py-1.5">
+                <div className="col-span-2 text-center text-xs text-muted sm:order-2 sm:col-span-1">{label}</div>
+                <div className="sm:order-1"><SkillBar pct={v(`sk.${i}.hp`)} text={v(`sk.${i}.hm`)} right /></div>
+                <div className="sm:order-3"><SkillBar pct={v(`sk.${i}.ap`)} text={v(`sk.${i}.am`)} /></div>
               </div>
             ))}
           </Card>
@@ -129,10 +146,30 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
             </Card>
             <Card>
               <H2>Home / away splits</H2>
-              <Table head={["", v("sp.hdr.hh") || `${H} home`, v("sp.hdr.ha") || `${H} all`, v("sp.hdr.aa") || `${A} away`, v("sp.hdr.at") || `${A} all`, "League"]}
-                align={["l", "r", "r", "r", "r", "r"]}
-                rows={SPLITS.map((label, i) => [<span key="l" className="text-muted">{label}</span>,
-                  ...["hh", "ha", "aa", "at", "lg"].map((c) => <span key={c} className={t(`sp.${i}.${c}`)}>{v(`sp.${i}.${c}`)}</span>)])} />
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr className="text-[11px] font-semibold uppercase tracking-wider">
+                      <th scope="col" />
+                      <th scope="colgroup" colSpan={2} className="border-b-2 border-home px-2 pb-1 text-right text-home">{H}</th>
+                      <th scope="colgroup" colSpan={2} className="border-b-2 border-away px-2 pb-1 text-right text-away">{A}</th>
+                      <th scope="col" />
+                    </tr>
+                    <tr className="text-[11px] uppercase tracking-wider text-muted">
+                      {["", "Home", "All", "Away", "All", "League"].map((h, i) => <th key={i} scope="col" className={`border-b border-line px-2 py-2 font-semibold ${i ? "text-right" : "text-left"}`}>{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {SPLITS.map((label, i) => (
+                      <tr key={i} className="border-b border-row">
+                        <td className="py-2 pr-2 text-muted">{label}</td>
+                        {["hh", "ha", "aa", "at", "lg"].map((c) => <td key={c} className={`whitespace-nowrap px-2 py-2 text-right tnum ${c === "lg" ? "text-dim" : t(`sp.${i}.${c}`)}`}>{v(`sp.${i}.${c}`)}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2.5 text-xs text-dim">Green or red = clearly better or worse than the league at that venue.</p>
             </Card>
           </Two>
           <Two>
@@ -147,21 +184,19 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
               ) : <Empty>No recent meetings.</Empty>}
             </Card>
             <Card>
-              <H2 sub="team goal totals">Value on this game</H2>
-              {(vbs ?? []).length ? (
-                <Table head={["Pick", "Proj", "Model", "Fair", "Best price", "EV", ""]} align={["l", "r", "r", "r", "r", "r", "l"]}
-                  rows={((vbs ?? []) as ValueBet[]).map((b) => [b.pick, b.proj, pct(b.p), b.fair, b.book_am ? `${b.book_am} ${b.book ?? ""}` : "—",
-                    b.ev != null ? `${(b.ev * 100).toFixed(1)}%` : "—", <Chip key="r" kind={b.result ?? "OPEN"}>{b.result ?? "OPEN"}</Chip>])} />
-              ) : <Empty>No team totals logged for this game.</Empty>}
+              <H2 sub="Pinnacle, no-vig win chances">Price movement</H2>
+              <PriceChart rows={(odds ?? []) as OddsRow[]} home={H} away={A} />
+              {graded && p.cl_ph != null && <p className="mt-3 text-xs text-muted">Closing market: {H} {pct(p.cl_ph)} · Draw {pct(p.cl_pd)} · {A} {pct(p.cl_pa)}</p>}
             </Card>
           </Two>
-          <Card>
-            <H2 sub="Pinnacle, no-vig win chances">Price movement</H2>
-            <PriceChart rows={(odds ?? []) as OddsRow[]} home={H} away={A} />
-            {graded && p.cl_ph != null && (
-              <p className="mt-3 text-xs text-muted">Closing market: {H} {pct(p.cl_ph)} · Draw {pct(p.cl_pd)} · {A} {pct(p.cl_pa)}</p>
-            )}
-          </Card>
+          {(vbs ?? []).length > 0 && (
+            <Card>
+              <H2 sub="team goal totals">Value on this game</H2>
+              <Table head={["Pick", "Proj", "Model", "Fair", "Best price", "EV", ""]} align={["l", "r", "r", "r", "r", "r", "l"]}
+                rows={((vbs ?? []) as ValueBet[]).map((b) => [b.pick, b.proj, pct(b.p), b.fair, b.book_am ? `${b.book_am} ${b.book ?? ""}` : "—",
+                  b.ev != null ? `${(b.ev * 100).toFixed(1)}%` : "—", <Chip key="r" kind={b.result ?? "OPEN"}>{b.result ?? "OPEN"}</Chip>])} />
+            </Card>
+          )}
           <p className="text-xs text-dim">{v("stamp")}</p>
         </>
       )}
@@ -192,14 +227,17 @@ function ProbBar({ p }: { p: Projection }) {
     </div>
   );
 }
-/** Rows with the label in the middle, home value left, away value right. */
+/** Rows with the label in the middle, home value left, away value right. On phones the label sits above the two values. */
 function Mid({ head, rows }: { head: [string, string]; rows: React.ReactNode[][] }) {
+  const grid = "grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(110px,190px)_minmax(0,1fr)] gap-x-2.5";
   return (
     <div className="text-[13px]">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(110px,190px)_minmax(0,1fr)] gap-2.5 pb-1.5 text-[11px] uppercase tracking-wider text-dim"><div className="text-right">{head[0]}</div><div /><div>{head[1]}</div></div>
+      <div className={`${grid} pb-1.5 text-[11px] uppercase tracking-wider text-dim`}><div className="sm:text-right">{head[0]}</div><div className="hidden sm:block" /><div className="text-right sm:text-left">{head[1]}</div></div>
       {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(110px,190px)_minmax(0,1fr)] items-center gap-2.5 border-b border-row py-2">
-          <div className="text-right">{r[0]}</div><div className="text-center text-xs text-muted">{r[1]}</div><div>{r[2]}</div>
+        <div key={i} className={`${grid} items-center gap-y-1 border-b border-row py-2`}>
+          <div className="col-span-2 text-center text-xs text-muted sm:order-2 sm:col-span-1">{r[1]}</div>
+          <div className="sm:order-1 sm:text-right">{r[0]}</div>
+          <div className="text-right sm:order-3 sm:text-left">{r[2]}</div>
         </div>
       ))}
     </div>
@@ -209,12 +247,15 @@ function SkillBar({ pct: p, text, right }: { pct: string; text: string; right?: 
   const n = Number(p);
   const ok = Number.isFinite(n);
   const col = !ok ? "bg-slate-600" : n >= 60 ? "bg-good" : n < 35 ? "bg-bad" : "bg-slate-400";
+  const [lvl, ...rest] = text.split(" · ");
   return (
-    <div>
-      <div className={`mb-1 truncate text-xs ${right ? "text-right" : ""}`}>{text}</div>
-      <div className={`flex items-center gap-2 ${right ? "flex-row-reverse" : ""}`}>
-        <div className="h-1.5 flex-1 rounded bg-[#1a2540]"><div className={`h-1.5 rounded ${col} ${right ? "ml-auto" : ""}`} style={{ width: `${ok ? n : 0}%` }} /></div>
-        <span className="w-6 text-center text-xs text-muted tnum">{ok ? n : "—"}</span>
+    <div className="min-w-0">
+      <div className={`mb-1 flex items-baseline gap-1.5 text-xs ${right ? "sm:flex-row-reverse" : "flex-row-reverse justify-end sm:flex-row sm:justify-start"}`}>
+        <b className="tnum text-ink">{ok ? n : "—"}</b>
+        <span className="truncate text-muted" title={text}><span className="text-ink">{lvl}</span>{rest.length ? ` · ${rest.join(" · ")}` : ""}</span>
+      </div>
+      <div className={`h-1.5 rounded bg-[#1a2540] ${right ? "sm:rotate-180" : "rotate-180 sm:rotate-0"}`}>
+        <div className={`h-1.5 rounded ${col}`} style={{ width: `${ok ? n : 0}%` }} />
       </div>
     </div>
   );
@@ -223,19 +264,39 @@ function Form({ S, pre, team }: { S: Slots; pre: string; team: string }) {
   const v = (k: string) => S[k]?.[0] ?? "";
   const rows = [0, 1, 2, 3, 4].filter((i) => v(`${pre}.${i}.d`));
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-1.5 font-semibold">{v(`${pre}.t`) || team}</div>
-      {rows.length ? rows.map((i) => {
-        const r = v(`${pre}.${i}.res`);
-        return (
-          <div key={i} className="grid grid-cols-[42px_1fr_40px_26px] items-center gap-2 border-b border-row py-1.5 text-[13px]">
-            <span className="text-dim">{v(`${pre}.${i}.d`)}</span>
-            <span className="truncate">{v(`${pre}.${i}.opp`)} <span className="text-[11px] text-dim">{v(`${pre}.${i}.ven`)} · {v(`${pre}.${i}.tbl`)}th</span></span>
-            <span className="text-right font-semibold tnum">{score(v(`${pre}.${i}.sc`))}</span>
-            <Chip kind={r === "W" ? "WIN" : r === "L" ? "LOSS" : "PUSH"}>{r}</Chip>
-          </div>
-        );
-      }) : <p className="text-sm text-muted">No games yet.</p>}
+      {rows.length ? (
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="text-[11px] uppercase tracking-wider text-dim">
+              <th scope="col" className="py-1.5 pr-2 text-left font-semibold">Date</th>
+              <th scope="col" className="py-1.5 pr-2 text-left font-semibold">Opponent</th>
+              <th scope="col" className="py-1.5 pr-2 text-left font-semibold">Opp pos</th>
+              <th scope="col" className="py-1.5 text-left font-semibold">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((i) => {
+              const r = v(`${pre}.${i}.res`);
+              const ven = v(`${pre}.${i}.ven`);
+              return (
+                <tr key={i} className="border-t border-row">
+                  <td className="py-2 pr-2 text-dim tnum">{v(`${pre}.${i}.d`)}</td>
+                  <td className="py-2 pr-2"><span className="text-dim">{ven === "Home" ? "vs" : "@"}</span> {v(`${pre}.${i}.opp`)}</td>
+                  <td className={`py-2 pr-2 tnum ${{ hard: "text-away", soft: "text-lean" }[S[`${pre}.${i}.tbl`]?.[1] ?? ""] ?? "text-muted"}`}>{ordinal(v(`${pre}.${i}.tbl`))}</td>
+                  <td className="py-2">
+                    <span className="inline-flex items-center gap-2">
+                      <Chip kind={r === "W" ? "WIN" : r === "L" ? "LOSS" : "PUSH"}>{r}</Chip>
+                      <span className="font-semibold tnum">{score(v(`${pre}.${i}.sc`))}</span>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : <p className="text-sm text-muted">No games yet.</p>}
       <p className="mt-2 text-xs text-muted">{v(`${pre}.rec`)}{v(`${pre}.lvl`) && ` · ${v(`${pre}.lvl`).toLowerCase()}`}</p>
     </div>
   );
@@ -257,7 +318,7 @@ function Heat({ grid, lh, la, home, away }: { grid: number[][] | null; lh: numbe
           <div key={`l${h}`} className="flex items-center justify-center text-[11px] text-muted">{h}</div>,
           ...cells.filter((c) => c.h === h).map((c) => {
             const al = Math.min(1, c.p / 12);
-            return <div key={`${h}-${c.a}`} title={`${home} ${c.h} – ${c.a} ${away}: ${c.p.toFixed(1)}%`} className={`flex aspect-square items-center justify-center rounded-md text-xs font-semibold tnum ${al > 0.55 ? "text-bg" : "text-ink"} ${c.h === c.a ? "ring-1 ring-slate-500/60" : ""}`} style={{ background: `rgba(34,211,238,${(0.06 + al * 0.88).toFixed(2)})` }}>{c.p.toFixed(0)}</div>;
+            return <div key={`${h}-${c.a}`} title={`${home} ${c.h} – ${c.a} ${away}: ${c.p.toFixed(1)}%`} className={`flex aspect-square items-center justify-center rounded-md text-xs font-semibold tnum ${al > 0.55 ? "text-bg" : "text-ink"} ${c.h === c.a ? "ring-2 ring-inset ring-white/50" : ""}`} style={{ background: `rgba(34,211,238,${(0.06 + al * 0.88).toFixed(2)})` }}>{c.p < 0.5 ? "<1" : c.p.toFixed(0)}</div>;
           }),
         ])}
       </div>

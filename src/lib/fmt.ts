@@ -20,3 +20,11 @@ export const score = (s: string | null | undefined) => (s ?? "").replace(" - ", 
 
 /** Pretty line: half lines stay as they are, quarter lines kept for older logs. */
 export const line = (v: number | null | undefined) => (v == null ? "" : `${v > 0 ? "+" : ""}${v}`);
+
+/** 1 -> 1st, 2 -> 2nd, 11 -> 11th. Non-numbers come back unchanged. */
+export function ordinal(v: string | number | null | undefined) {
+  const n = Number(v);
+  if (v === "" || v == null || !Number.isFinite(n)) return String(v ?? "");
+  const t = n % 100, o = n % 10;
+  return `${n}${t >= 11 && t <= 13 ? "th" : o === 1 ? "st" : o === 2 ? "nd" : o === 3 ? "rd" : "th"}`;
+}

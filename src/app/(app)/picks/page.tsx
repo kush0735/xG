@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { matchHref } from "@/components/GameCard";
-import { Card, Empty, Loading, Page, PageHead, Pill, Table, Tier, tierKey } from "@/components/ui";
+import { Card, Empty, Loading, MobileRow, Page, PageHead, Pill, Table, Tier, tierKey } from "@/components/ui";
 import { openProjections } from "@/lib/data";
 import { etWhen, pct, score } from "@/lib/fmt";
 
@@ -26,7 +26,16 @@ async function Picks({ searchParams }: { searchParams: SP }) {
       </div>
       {rows.length ? (
         <Card pad="p-0" className="overflow-hidden">
-          <Table head={["Kickoff", "Lg", "Game", "Tier", "Winner call", "Spread (projection)", "Total", "Score"]}
+          <Table cards={rows.map((g) => (
+              <Link key={g.game_id} href={matchHref(g.game_id)} className="block">
+                <MobileRow title={`${g.home} – ${g.away}`} right={<Tier t={g.tier} />} lines={[
+                  `${etWhen(g.kickoff)} · ${g.lg} · projected ${score(g.score)}`,
+                  <span key="c" className="font-semibold text-ink">{tierKey(g.tier) === "NO CLEAR" ? g.winner_call.replace("No clear winner · ", "") : `${g.winner_call} · ${pct(g.win_p)}`}</span>,
+                  [g.ah_call && `${g.ah_call} · ${pct(g.ah_p)}`, g.tot_call && `${g.tot_call} · ${pct(g.tot_p)}`].filter(Boolean).join("   ·   ") || "Lines not posted yet",
+                ]} />
+              </Link>
+            ))}
+            head={["Kickoff", "Lg", "Game", "Tier", "Winner call", "Spread (projection)", "Total", "Score"]}
             rows={rows.map((g) => [
               etWhen(g.kickoff), g.lg,
               <Link key="g" href={matchHref(g.game_id)} className="font-semibold text-ink hover:text-acc">{g.home} – {g.away}</Link>,

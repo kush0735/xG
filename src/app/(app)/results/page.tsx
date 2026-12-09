@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { matchHref } from "@/components/GameCard";
-import { Card, Chip, Empty, Loading, Page, PageHead, Pill, Stat, Table, Tier, tierKey } from "@/components/ui";
+import { Card, Chip, Empty, Loading, MobileRow, Page, PageHead, Pill, Stat, Table, Tier, tierKey } from "@/components/ui";
 import { gradedProjections, LEAGUES } from "@/lib/data";
 import { etDate } from "@/lib/fmt";
 
@@ -11,6 +11,9 @@ const RANGES = [["7", "Last 7 days"], ["30", "30 days"], ["all", "Season"]] as c
 export default function ResultsPage({ searchParams }: { searchParams: SP }) {
   return <Suspense fallback={<Loading />}><Results searchParams={searchParams} /></Suspense>;
 }
+
+const winnerText = (g: { winner_short: string | null; winner_call: string }) =>
+  (g.winner_short === "No clear winner" ? g.winner_call.replace("No clear winner · ", "").replace(/ \d+%$/, "") : g.winner_short) ?? "";
 
 function tally(xs: (string | null)[]) {
   const c = (k: string) => xs.filter((x) => x === k).length;
@@ -43,7 +46,11 @@ async function Results({ searchParams }: { searchParams: SP }) {
   });
   const toward = cl.filter((d) => d > 0.0025).length;
   const avgMove = cl.reduce((a, d) => a + d, 0) / (cl.length || 1);
-  const rec = (t: ReturnType<typeof tally>) => `${t.w} – ${t.l}${t.hw + t.hl + t.p ? ` · ${t.hw} hw / ${t.hl} hl / ${t.p} push` : ""}`;
+  const rec = (t: ReturnType<typeof tally>, what: string) => {
+    const extra = [t.hw && `${t.hw} half win`, t.hl && `${t.hl} half loss`, t.p && `${t.p} push`].filter(Boolean).join(" · ");
+    const n = t.w + t.l;
+    return `${n ? Math.round((t.w / n) * 100) : 0}% ${what}${extra ? ` · ${extra}` : ""}`;
+  };
 
   return (
     <Page>
@@ -56,19 +63,28 @@ async function Results({ searchParams }: { searchParams: SP }) {
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Winner calls" value={`${ok} / ${rows.length}`} sub={`${rows.length ? Math.round((ok / rows.length) * 100) : 0}% · STRONG ${byTier("STRONG")} · LEAN ${byTier("LEAN")}`} tone="text-good" />
-        <Stat label="Spread" value={`${ah.w} – ${ah.l}`} sub={rec(ah)} />
-        <Stat label="Total" value={`${tot.w} – ${tot.l}`} sub={rec(tot)} />
+        <Stat label="Spread" value={`${ah.w} – ${ah.l}`} sub={rec(ah, "of spread calls won")} />
+        <Stat label="Total" value={`${tot.w} – ${tot.l}`} sub={rec(tot, "of total calls won")} />
         <Stat label="Log loss" value={ll.length ? mll.toFixed(3) : "—"} sub={ll.length ? `market ${kll.toFixed(3)} · model ${mll <= kll ? "ahead" : "behind"} by ${Math.abs(kll - mll).toFixed(3)}` : "lower is better"} tone="text-acc" />
         <Stat label="Beat the close" value={cl.length ? `${toward} / ${cl.length}` : "—"}
           sub={cl.length ? `market moved toward the model · avg ${avgMove >= 0 ? "+" : ""}${(avgMove * 100).toFixed(1)} pts` : "fills in as games close with odds history"} tone="text-lean" />
       </div>
       {rows.length ? (
         <Card pad="p-0" className="overflow-hidden">
-          <Table head={["Date", "Lg", "Final", "Tier", "Winner", "Spread", "", "Total", "", "Log loss model / mkt"]}
+          <Table cards={rows.map((g) => (
+              <Link key={g.game_id} href={matchHref(g.game_id)} className="block">
+                <MobileRow title={<>{g.home} {g.hg} – {g.ag} {g.away}</>} right={<Tier t={g.tier} />} lines={[
+                  `${etDate(g.kickoff)} · ${g.lg}`,
+                  <span key="w" className={g.winner_ok ? "text-good" : "text-bad"}>Winner {g.winner_ok ? "✓" : "✗"} · {winnerText(g)}</span>,
+                  <span key="s" className="flex flex-wrap items-center gap-1.5">{g.ah_call} {g.ah_result && <Chip>{g.ah_result}</Chip>} · {g.tot_call} {g.tot_result && <Chip>{g.tot_result}</Chip>}</span>,
+                ]} />
+              </Link>
+            ))}
+            head={["Date", "Lg", "Final", "Tier", "Winner", "Spread", "", "Total", "", "Log loss model / mkt"]}
             rows={rows.map((g) => [etDate(g.kickoff), g.lg,
               <Link key="f" href={matchHref(g.game_id)} className="font-semibold text-ink hover:text-acc">{g.home} {g.hg} – {g.ag} {g.away}</Link>,
               <Tier key="t" t={g.tier} />,
-              <span key="w" className={g.winner_ok ? "text-good" : "text-bad"}>{(g.winner_short === "No clear winner" ? g.winner_call.replace("No clear winner · ", "").replace(/ \d+%$/, "") : g.winner_short) ?? ""} {g.winner_ok ? "✓" : "✗"}</span>,
+              <span key="w" className={g.winner_ok ? "text-good" : "text-bad"}>{winnerText(g)} {g.winner_ok ? "✓" : "✗"}</span>,
               g.ah_call ?? "—", g.ah_result ? <Chip key="a">{g.ah_result}</Chip> : "", g.tot_call ?? "—", g.tot_result ? <Chip key="o">{g.tot_result}</Chip> : "",
               g.model_ll != null ? `${g.model_ll.toFixed(3)} / ${g.market_ll?.toFixed(3) ?? "—"}` : "—"])} />
         </Card>

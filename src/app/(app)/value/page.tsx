@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { matchHref } from "@/components/GameCard";
-import { Card, Chip, Empty, H2, Loading, Page, PageHead, Stat, Table } from "@/components/ui";
+import { Card, Chip, Empty, H2, Loading, MobileRow, Page, PageHead, Stat, Table } from "@/components/ui";
 import { db, type ValueBet } from "@/lib/data";
 import { etDate, etWhen, pct } from "@/lib/fmt";
 
@@ -30,7 +30,13 @@ async function Value() {
       <Card>
         <H2 sub="next games">Open</H2>
         {open.length ? (
-          <Table head={["Kickoff", "Lg", "Game", "Pick", "Proj goals", "Model", "Fair", "Best price", "EV", ""]} align={["l", "l", "l", "l", "r", "r", "r", "r", "r", "l"]}
+          <Table cards={open.map((b) => (
+              <MobileRow key={b.key} title={b.pick} right={(b.ev ?? -1) >= 0.03 ? <Chip kind="BET">VALUE</Chip> : <Chip>OPEN</Chip>} lines={[
+                `${b.home} – ${b.away} · ${etWhen(b.kickoff)}`,
+                `Proj ${b.proj} · model ${pct(b.p)} · fair ${b.fair} · ${b.book_am ? `${b.book_am} ${b.book} · EV ${ev(b)}` : "no price at your books yet"}`,
+              ]} />
+            ))}
+            head={["Kickoff", "Lg", "Game", "Pick", "Proj goals", "Model", "Fair", "Best price", "EV", ""]} align={["l", "l", "l", "l", "r", "r", "r", "r", "r", "l"]}
             rows={open.map((b) => [etWhen(b.kickoff), b.lg, <Link key="g" href={matchHref(b.game_id)} className="text-ink hover:text-acc">{b.home} – {b.away}</Link>,
               <b key="p">{b.pick}</b>, b.proj, pct(b.p), b.fair, b.book_am ? `${b.book_am} ${b.book}` : "—",
               <span key="e" className={(b.ev ?? -1) >= 0.03 ? "font-bold text-good" : ""}>{ev(b)}</span>,
@@ -40,7 +46,12 @@ async function Value() {
       <Card>
         <H2>Graded</H2>
         {graded.length ? (
-          <Table head={["Date", "Game", "Pick", "Proj", "Model", "Fair", "Price", "Actual", "Result"]} align={["l", "l", "l", "r", "r", "r", "r", "r", "l"]}
+          <Table cards={graded.map((b) => (
+              <MobileRow key={b.key} title={b.pick} right={<Chip>{b.result}</Chip>} lines={[
+                `${b.home} – ${b.away} · ${etDate(b.kickoff)}`, `Proj ${b.proj} · actual ${b.actual ?? "—"} · model ${pct(b.p)} · ${b.book_am ? `${b.book_am} ${b.book}` : "no price"}`,
+              ]} />
+            ))}
+            head={["Date", "Game", "Pick", "Proj", "Model", "Fair", "Price", "Actual", "Result"]} align={["l", "l", "l", "r", "r", "r", "r", "r", "l"]}
             rows={graded.map((b) => [etDate(b.kickoff), `${b.home} – ${b.away}`, b.pick, b.proj, pct(b.p), b.fair, b.book_am ? `${b.book_am} ${b.book}` : "—", b.actual ?? "—", <Chip key="r">{b.result}</Chip>])} />
         ) : <Empty>Nothing graded yet.</Empty>}
       </Card>

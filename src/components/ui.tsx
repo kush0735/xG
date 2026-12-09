@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function Card({ children, className = "", pad = "p-5" }: { children: ReactNode; className?: string; pad?: string }) {
-  return <section className={`rounded-2xl border border-line bg-panel ${pad} ${className}`}>{children}</section>;
+  return <section className={`min-w-0 rounded-2xl border border-line bg-panel ${pad} ${className}`}>{children}</section>;
 }
 export function H2({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
@@ -62,10 +62,12 @@ export function Pill({ href, on, children }: { href: string; on?: boolean; child
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">{children}</div>;
 }
-export function Table({ head, rows, align }: { head: ReactNode[]; rows: ReactNode[][]; align?: ("l" | "r" | "c")[] }) {
+export function Table({ head, rows, align, cards }: { head: ReactNode[]; rows: ReactNode[][]; align?: ("l" | "r" | "c")[]; cards?: ReactNode[] }) {
   const a = (i: number) => ({ l: "text-left", r: "text-right", c: "text-center" })[align?.[i] ?? "l"];
   return (
-    <div className="overflow-x-auto">
+    <>
+    {cards && <div className="divide-y divide-row md:hidden">{cards}</div>}
+    <div className={`overflow-x-auto ${cards ? "hidden md:block" : ""}`}>
       <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr>{head.map((h, i) => <th key={i} scope="col" className={`${a(i)} whitespace-nowrap border-b border-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted`}>{h}</th>)}</tr>
@@ -76,6 +78,16 @@ export function Table({ head, rows, align }: { head: ReactNode[]; rows: ReactNod
           ))}
         </tbody>
       </table>
+    </div>
+    </>
+  );
+}
+/** One row of a phone list: a title line, a right-hand badge, and a line of details. */
+export function MobileRow({ title, right, lines }: { title: ReactNode; right?: ReactNode; lines: ReactNode[] }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-start justify-between gap-3"><div className="min-w-0 font-semibold">{title}</div>{right && <div className="shrink-0">{right}</div>}</div>
+      {lines.filter(Boolean).map((l, i) => <div key={i} className="mt-1 text-[13px] text-muted">{l}</div>)}
     </div>
   );
 }
