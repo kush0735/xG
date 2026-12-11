@@ -246,7 +246,7 @@ function priceLine(rows: OddsRow[], H: string, A: string) {
 function MatchRead({ read, updated, p, odds, graded }: { read: Read | null; updated: string | null; p: Projection; odds: OddsRow[]; graded: boolean }) {
   if (!read) return <Empty>The Match Read is written on the next model run.</Empty>;
   const price = priceLine(odds, p.home, p.away);
-  const tone = read.verdict === "No trap signs" ? "WIN" : read.verdict === "One caution" ? "CAUTION" : "LOSS";
+  const tone = read.verdict === "No trap signs" ? "WIN" : read.verdict === "Possible trap" ? "LOSS" : "CAUTION";
   return (
     <div className="flex flex-col gap-4">
       <Card>
