@@ -8,7 +8,8 @@ import { db, LEAGUE_NAME, type Pick, type Projection, type Slots, type ValueBet 
 import { etWhen, num, ordinal, pct, score } from "@/lib/fmt";
 
 type P = Promise<{ id: string }>;
-type SP = Promise<{ form?: string }>;
+type SP = Promise<{ form?: string; view?: string }>;
+type Read = { headline: string; verdict: string; fav: string | null; flags: string[]; sections: { title: string; text: string }[] };
 
 export default function MatchPage({ params, searchParams }: { params: P; searchParams: SP }) {
   return <Suspense fallback={<Loading />}><Match params={params} searchParams={searchParams} /></Suspense>;
@@ -31,13 +32,16 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
   const id = decodeURIComponent((await params).id);
   const sp = await searchParams;
   const s = await db();
-  const [{ data: g }, { data: ins }, { data: picks }, { data: vbs }, { data: odds }] = await Promise.all([
+  const [{ data: g }, { data: ins }, { data: picks }, { data: vbs }, { data: odds }, { data: rd }] = await Promise.all([
     s.from("projections").select("*").eq("game_id", id).maybeSingle(),
     s.from("insights").select("data,updated_at").eq("game_id", id).maybeSingle(),
     s.from("picks").select("*").eq("game_id", id).order("ev", { ascending: false }),
     s.from("value_bets").select("*").eq("game_id", id).eq("market", "Team total"),
     s.from("odds").select("book,market,outcome,point,price,pulled_at").eq("game_id", id).order("pulled_at").limit(5000),
+    s.from("match_reads").select("read,updated_at").eq("game_id", id).maybeSingle(),
   ]);
+  const view = sp.view === "read" ? "read" : "stats";
+  const read = (rd?.read ?? null) as Read | null;
   if (!g) notFound();
   const p = g as Projection;
   const S = (ins?.data ?? {}) as Slots;
@@ -80,6 +84,13 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
         </div>
       </section>
 
+      <div role="tablist" aria-label="Match views" className="flex gap-1.5 border-b border-line">
+        {([["stats", "Insights"], ["read", "Match Read"]] as const).map(([k, l]) => (
+          <Link key={k} role="tab" aria-selected={view === k} href={k === "stats" ? "?" : "?view=read"} scroll={false}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ${view === k ? "border-acc text-ink" : "border-transparent text-muted hover:text-ink"}`}>{l}</Link>
+        ))}
+      </div>
+      {view === "read" ? <MatchRead read={read} updated={rd?.updated_at ?? null} p={p} odds={(odds ?? []) as OddsRow[]} graded={graded} /> : <>
       {has && (
         <nav aria-label="Sections" className="sticky top-[57px] z-10 -mx-4 flex gap-1.5 overflow-x-auto border-b border-line bg-bg/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8">
           {[["glance", "At a glance"], ["scores", "Scores"], ["matchup", "Matchup"], ["skills", "Skills"], ["form", "Form"], ["splits", "Splits"], ["h2h", "Head to head"], ["price", "Price"]].map(([id, l]) => (
@@ -210,7 +221,59 @@ async function Match({ params, searchParams }: { params: P; searchParams: SP }) 
           <p className="text-xs text-dim">{v("stamp")}</p>
         </>
       )}
+      </>}
     </main>
+  );
+}
+
+/** Biggest Pinnacle move on any outcome since the first logged price (no-vig), for the read. */
+function priceLine(rows: OddsRow[], H: string, A: string) {
+  const pin = rows.filter((r) => r.book === "pinnacle" && r.market === "h2h");
+  const cur: Record<string, number> = {};
+  const snaps: Record<string, number>[] = [];
+  for (const t of [...new Set(pin.map((r) => r.pulled_at))]) {
+    for (const r of pin.filter((x) => x.pulled_at === t)) cur[r.outcome] = Number(r.price);
+    if (cur.home && cur.draw && cur.away) { const z = 1 / cur.home + 1 / cur.draw + 1 / cur.away; snaps.push({ home: 1 / cur.home / z, draw: 1 / cur.draw / z, away: 1 / cur.away / z }); }
+  }
+  if (snaps.length < 2) return null;
+  const a = snaps[0], b = snaps[snaps.length - 1];
+  const k = (["home", "draw", "away"] as const).reduce((m, o) => (Math.abs(b[o] - a[o]) > Math.abs(b[m] - a[m]) ? o : m), "home" as "home" | "draw" | "away");
+  const n = k === "home" ? H : k === "away" ? A : "the draw";
+  const d = Math.round((b[k] - a[k]) * 100);
+  return Math.abs(d) < 2 ? "The sharp price has barely moved since it was first logged." : `Money has moved ${d > 0 ? "toward" : "away from"} ${n}: Pinnacle had ${pct(a[k])}, now ${pct(b[k])}.`;
+}
+
+function MatchRead({ read, updated, p, odds, graded }: { read: Read | null; updated: string | null; p: Projection; odds: OddsRow[]; graded: boolean }) {
+  if (!read) return <Empty>The Match Read is written on the next model run.</Empty>;
+  const price = priceLine(odds, p.home, p.away);
+  const tone = read.verdict === "No trap signs" ? "WIN" : read.verdict === "One caution" ? "CAUTION" : "LOSS";
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <p className="text-lg font-semibold leading-snug sm:text-xl">{read.headline}</p>
+        {graded && <p className="mt-2 text-sm text-muted">Final: {p.home} {p.hg} – {p.ag} {p.away}. This read was written before kickoff.</p>}
+      </Card>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-4">
+          {read.sections.map((x) => (
+            <Card key={x.title}>
+              <H2>{x.title}</H2>
+              <p className="text-[15px] leading-relaxed text-slate-200">{x.text}</p>
+            </Card>
+          ))}
+          {price && <Card><H2>Price movement</H2><p className="text-[15px] leading-relaxed text-slate-200">{price}</p></Card>}
+        </div>
+        <Card className="self-start">
+          <H2 sub={read.fav ? `on ${read.fav}, the market favourite` : undefined}>Trap check</H2>
+          <div className="mb-3"><Chip kind={tone}>{read.verdict.toUpperCase()}</Chip></div>
+          {read.flags.length ? (
+            <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-slate-200 marker:text-away">{read.flags.map((f) => <li key={f}>{f}</li>)}</ul>
+          ) : <p className="text-sm text-muted">{read.fav ? "Form, rest, schedule and the model all back the favourite's price." : "No side is a clear market favourite."}</p>}
+          <p className="mt-4 border-t border-row pt-3 text-xs text-dim">Checks: weak recent results, results better than the chances, rest disadvantage, crowded fixture list, a cup or European game right after, and the model below the market.</p>
+        </Card>
+      </div>
+      <p className="text-xs text-dim">Commentary written from the model&apos;s numbers. It doesn&apos;t change any probability.{updated ? ` Updated ${etWhen(updated)}.` : ""}</p>
+    </div>
   );
 }
 

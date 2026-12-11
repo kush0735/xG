@@ -30,7 +30,7 @@ export function Page({ children }: { children: ReactNode }) {
 const CHIP: Record<string, string> = {
   STRONG: "bg-goodbg text-good", LEAN: "bg-leanbg text-lean", "NO CLEAR": "bg-slate-800 text-slate-300", BET: "bg-goodbg text-good",
   WIN: "bg-goodbg text-good", LOSS: "bg-badbg text-bad", "HALF WIN": "bg-emerald-950 text-emerald-300", "HALF LOSS": "bg-rose-950 text-rose-300",
-  PUSH: "bg-slate-800 text-slate-300", OPEN: "bg-slate-800 text-slate-300", PASS: "bg-slate-800 text-slate-300",
+  CAUTION: "bg-[#3a2405] text-away", PUSH: "bg-slate-800 text-slate-300", OPEN: "bg-slate-800 text-slate-300", PASS: "bg-slate-800 text-slate-300",
 };
 export function Chip({ children, kind }: { children: ReactNode; kind?: string }) {
   const k = kind ?? String(children);
