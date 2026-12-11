@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { matchHref } from "@/components/GameCard";
 import { Legend, LineChart } from "@/components/LineChart";
 import { Card, Chip, Empty, H2, Loading, MobileRow, Page, PageHead, Pill, Stat, Table, Tier, tierKey } from "@/components/ui";
-import { gradedProjections, LEAGUES } from "@/lib/data";
+import { db, gradedProjections, LEAGUES } from "@/lib/data";
 import { etDate } from "@/lib/fmt";
 
 type SP = Promise<{ range?: string; lg?: string; tier?: string }>;
@@ -29,6 +29,10 @@ async function Results({ searchParams }: { searchParams: SP }) {
   const lg = LEAGUES.includes(sp.lg as never) ? sp.lg : undefined;
   const tier = TIERS.some(([k]) => k === sp.tier) ? sp.tier : undefined;
   const all = await gradedProjections();
+  const s0 = await db();
+  const ids = all.map((g) => g.game_id);
+  const chunks = Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150));
+  const reads = (await Promise.all(chunks.map((c) => s0.from("match_reads").select("game_id,read").in("game_id", c)))).flatMap((r) => r.data ?? []);
   await io();   // fresh clock per request
   const cutoff = range === "all" ? 0 : Date.now() - Number(range) * 86400000;
   const rows = all.filter((g) => new Date(g.kickoff).getTime() >= cutoff && (!lg || g.lg === lg) && (!tier || tierKey(g.tier) === tier));
@@ -56,6 +60,24 @@ async function Results({ searchParams }: { searchParams: SP }) {
   let sm = 0, sk = 0;
   const mSeries = run.map((g, i) => { sm += g.model_ll!; return { x: i + 1, y: sm / (i + 1) }; });
   const kSeries = run.map((g, i) => { sk += g.market_ll!; return { x: i + 1, y: sk / (i + 1) }; });
+  // trap check record: how did the market favourite do, grouped by the pre-game verdict?
+  const RD = new Map((reads ?? []).map((r) => [r.game_id as string, r.read as { verdict: string; fav: string | null; flags: string[] }]));
+  const VERDICTS = ["No trap signs", "One caution", "Some caution", "Possible trap"];
+  const trap = VERDICTS.map((vd) => {
+    const gs = rows.flatMap((g) => {
+      const r = RD.get(g.game_id);
+      if (!r || r.verdict !== vd || !r.fav || g.hg == null || g.ag == null) return [];
+      const side = r.fav === g.home ? "home" : r.fav === g.away ? "away" : null;
+      if (!side) return [];
+      const won = side === "home" ? g.hg > g.ag : g.ag > g.hg;
+      const exp = side === "home" ? (g.cl_ph ?? g.mk_ph) : (g.cl_pa ?? g.mk_pa);
+      const call = side === "home" ? g.mk_ph : g.mk_pa, close = side === "home" ? g.cl_ph : g.cl_pa;
+      return exp == null ? [] : [{ won, exp, drift: call != null && close != null ? close - call : null }];
+    });
+    const n = gs.length, wins = gs.filter((x) => x.won).length, exp = gs.reduce((a, x) => a + x.exp, 0);
+    const dr = gs.filter((x) => x.drift != null);
+    return { vd, n, wins, exp, drift: dr.length ? dr.reduce((a, x) => a + x.drift!, 0) / dr.length : null };
+  });
   const rec = (t: ReturnType<typeof tally>, what: string) => {
     const extra = [t.hw && `${t.hw} half win`, t.hl && `${t.hl} half loss`, t.p && `${t.p} push`].filter(Boolean).join(" · ");
     const n = t.w + t.l;
@@ -90,6 +112,18 @@ async function Results({ searchParams }: { searchParams: SP }) {
           <Legend items={[{ name: "Model ", color: "#22d3ee", value: mll.toFixed(3) }, { name: "Market at call ", color: "#94a3b8", value: kll.toFixed(3) }]} />
         </Card>
       )}
+      <Card>
+        <H2 sub="market favourite, by the Match Read verdict before kickoff">Trap check record</H2>
+        {trap.some((t) => t.n) ? (
+          <Table head={["Verdict", "Games", "Favourite won", "Market expected", "Difference", "Price drift to close"]} align={["l", "r", "r", "r", "r", "r"]}
+            rows={trap.filter((t) => t.n).map((t) => {
+              const d = t.wins - t.exp;
+              return [t.vd, t.n, t.wins, t.exp.toFixed(1), <span key="d" className={d <= -0.5 ? "text-good" : d >= 0.5 ? "text-bad" : "text-muted"}>{d >= 0 ? "+" : ""}{d.toFixed(1)}</span>,
+                t.drift == null ? "—" : `${t.drift >= 0 ? "+" : ""}${(t.drift * 100).toFixed(1)} pts`];
+            })} />
+        ) : <p className="text-sm text-muted">Fills in as games with a Match Read are graded (reads started 12/10).</p>}
+        <p className="mt-2.5 text-xs text-dim">If the trap check works, favourites flagged with caution should win less than the market expected (negative difference, green) and their price should drift down before kickoff. Needs 50+ flagged games before it means much.</p>
+      </Card>
       {rows.length ? (
         <Card pad="p-0" className="overflow-hidden">
           <Table cards={rows.map((g) => (

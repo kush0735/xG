@@ -58,6 +58,7 @@ async function Lab() {
             ["Team totals at EV", `≥ ${P(cfg("tt_min_ev", 0.03))}`], ["Spreads and totals", "half lines only"],
             ["Goals model", `ML (gradient boosting) → Dixon-Coles, rho ${rhoText}`]]} />
           {last?.messages?.["Draw tuning"] && <p className="mt-3 text-xs text-muted">Draw tuning: {last.messages["Draw tuning"]}</p>}
+          {last?.messages?.["Fatigue test"] && <p className="mt-2 text-xs text-muted">Fatigue test: {last.messages["Fatigue test"]}</p>}
           {ml && <p className="mt-3 text-xs text-muted">Last training: {ml}</p>}
         </Card>
         <Card>
